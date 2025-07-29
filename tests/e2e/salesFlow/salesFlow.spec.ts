@@ -6,7 +6,7 @@ import * as actions from "../../../support/actions/action"; // Para funciones de
 import * as apiActions from "../../../support/api/apiActions"; // Nuevo: Para funciones de API
 
 test("Sales Flow Automation", async ({ page, request }) => {
-  test.setTimeout(60000); // 5 minutos para este test específico
+  test.setTimeout(150000); // 5 minutos para este test específico
   // LOGIN API
   const authToken = await apiActions.loginApi(
     request,
@@ -59,7 +59,7 @@ test("Sales Flow Automation", async ({ page, request }) => {
     //expect(notFound).toBe(false);
   }
   // --- PRODUCTS FLOW ---
-  /*const existingProducts = await apiActions.verifyProductsAvailability(
+  const existingProducts = await apiActions.verifyProductsAvailability(
     request,
     authToken
   );
@@ -89,9 +89,9 @@ test("Sales Flow Automation", async ({ page, request }) => {
     );
     await page.reload();
     await page.waitForLoadState("networkidle");
-  }*/
+  }
   // --- CLIENTS FLOW ---
-  /*const existingClients = await apiActions.verifyClientsAvailability(
+  const existingClients = await apiActions.verifyClientsAvailability(
     request,
     authToken
   );
@@ -118,7 +118,7 @@ test("Sales Flow Automation", async ({ page, request }) => {
       String(client.documentNumber)
     );
     //expect(notFound).toBe(false);
-  }*/
+  }
   // --- POINT OF SALE FLOW ---
   const povExists = await apiActions.verifyPointOfSaleAvailability(
     request,
@@ -137,20 +137,53 @@ test("Sales Flow Automation", async ({ page, request }) => {
   }
 
   // --- SALES FLOW ---
-  /*await actions.registerSale(
+  // Primera venta: PROFORMA
+  await actions.registerSale(
     page,
-    "NOTA DE VENTA",
+    "PROFORMA",
     data.requiredPointOfSale.name,
-    "EFECTIVO",
-    false,
+    undefined, // No necesita método de pago por ser PROFORMA
+    existingClients[0] ? parseInt(existingClients[0].documentNumber) : false, // Convertir a número
     [
-      { name: "DIGESTEN KIDS", quantity: 2, discount: 5.0 },
-      { name: "DERMASOL CREMA", quantity: 1, discount: 0.0 },
+      {
+        name: existingProducts[0]?.name || "DIGESTAL RAPID",
+        quantity: 2,
+        discount: 5.0,
+      },
+      {
+        name: existingProducts[1]?.name || "DERMACTIVE GEL",
+        quantity: 1,
+        discount: 0.0,
+      },
     ],
     10.0,
     hasBilling
   );
   await page.reload();
   await page.waitForLoadState("networkidle");
-*/
+
+  // Segunda venta: FACTURA o NOTA DE VENTA según hasBilling
+  await actions.registerSale(
+    page,
+    hasBilling ? "FACTURA" : "NOTA DE VENTA",
+    data.requiredPointOfSale.name,
+    "EFECTIVO",
+    existingClients[1] ? parseInt(existingClients[1].documentNumber) : false, // Convertir a número
+    [
+      {
+        name: existingProducts[2]?.name || "DIGESTAL RAPID",
+        quantity: 3,
+        discount: 2.0,
+      },
+      {
+        name: existingProducts[3]?.name || "DERMACTIVE GEL",
+        quantity: 2,
+        discount: 1.0,
+      },
+    ],
+    5.0,
+    hasBilling
+  );
+  await page.reload();
+  await page.waitForLoadState("networkidle");
 });

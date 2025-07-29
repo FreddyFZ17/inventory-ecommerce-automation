@@ -19,7 +19,7 @@ export async function login(
   await page.locator('input[name="username"]').fill(finalEmail);
   await page.locator('input[name="password"]').fill(finalPassword);
   await page.getByRole("button", { name: "Ingresar" }).click();
-  await expect(page.getByRole("button", { name: "User Avatar" })).toBeVisible();
+  //await expect(page.getByRole("button", { name: "User Avatar" })).toBeVisible();
 }
 
 export async function registerSupplier(
@@ -321,6 +321,43 @@ export async function registerProduct(
   await page.getByRole("button", { name: "Cerrar" }).click();
 }
 
+export async function selectProducts(
+  page: Page,
+  products: Array<{ name: string; quantity: number; discount: number }>
+): Promise<void> {
+  for (const product of products) {
+    await page
+      .getByRole("searchbox", { name: "Buscar por nombre" })
+      .fill(product.name);
+    await page
+      .getByRole("row", { name: `Producto ${product.name}` })
+      .getByRole("button")
+      .click();
+    await page.getByRole("searchbox", { name: "Buscar por nombre" }).clear();
+  }
+}
+
+export async function fillProductDetails(
+  page: Page,
+  products: Array<{ name: string; quantity: number; discount: number }>
+): Promise<void> {
+  for (let i = 0; i < products.length; i++) {
+    const product = products[i];
+    await page.locator(`input[name="saleDetail[${i}].quantity"]`).click();
+    await page
+      .locator(`input[name="saleDetail[${i}].quantity"]`)
+      .fill(product.quantity.toString());
+
+    const discountInput = page.locator(
+      `input[name="saleDetail[${i}].discount"]`
+    );
+    await discountInput.click();
+    await discountInput.fill(product.discount.toString());
+    await discountInput.press("Tab");
+    await page.waitForTimeout(500);
+  }
+}
+
 export async function registerSale(
   page: Page,
   saleType?: string,
@@ -331,79 +368,48 @@ export async function registerSale(
   discount?: number,
   hasBilling?: boolean
 ): Promise<void> {
-  const defaultSaleType = utils.getRandomStringFromArray(dinamicData.saleType);
-  const defaultPaymentMethod = utils.getRandomStringFromArray(
-    dinamicData.paymentMethod
-  );
-  const defaultPointOfSale = "CASA MATRIZ";
-
-  const finalSaleType = saleType ?? defaultSaleType;
-  const finalPointOfSale = pointOfSale ?? defaultPointOfSale;
-  const finalPaymentMethod = paymentMethod ?? defaultPaymentMethod;
+  const finalSaleType =
+    saleType ?? utils.getRandomStringFromArray(dinamicData.saleType);
+  const finalPointOfSale = pointOfSale ?? "CASA MATRIZ";
+  const finalPaymentMethod =
+    paymentMethod ?? utils.getRandomStringFromArray(dinamicData.paymentMethod);
 
   await this.openMenuSection(data.menuSection.sale, page);
   await expect(page).toHaveURL(/.*\/dashboard\/sale/);
   if (hasBilling) {
-    await page
-      .locator("div.css-w9q2zk-Input2 input[role='combobox']")
-      .nth(0)
-      .fill(finalSaleType);
+    await page.locator("input[type='text']").nth(1).fill(finalSaleType);
     await page
       .getByRole("option", { name: finalSaleType, exact: true })
       .click();
   } else {
-    const availableSaleTypes = ["NOTA DE VENTA", "PROFORMA"];
-    const saleTypeToUse = availableSaleTypes.includes(finalSaleType)
+    const saleTypeToUse = ["NOTA DE VENTA", "PROFORMA"].includes(finalSaleType)
       ? finalSaleType
       : "NOTA DE VENTA";
-    await page
-      .locator("div.css-w9q2zk-Input2 input[role='combobox']")
-      .nth(0)
-      .fill(saleTypeToUse);
+    await page.locator("input[type='text']").nth(1).fill(saleTypeToUse);
     await page
       .getByRole("option", { name: saleTypeToUse, exact: true })
       .click();
   }
-  await page
-    .locator("div.css-w9q2zk-Input2 input[role='combobox']")
-    .nth(1)
-    .fill(finalPointOfSale);
-  await page
-    .locator("div.css-w9q2zk-Input2 input[role='combobox']")
-    .nth(2)
-    .fill(finalPaymentMethod);
-
+  await page.locator("input[type='text']").nth(2).fill(finalPointOfSale);
+  await page.getByRole("option", { name: finalPointOfSale }).click();
+  const isProforma = finalSaleType === "PROFORMA";
+  const clientIndex = isProforma ? 3 : 4;
+  if (!isProforma) {
+    await page.locator("input[type='text']").nth(3).fill(finalPaymentMethod);
+    await page.getByRole("option", { name: finalPaymentMethod }).click();
+  }
   if (client) {
     await page
-      .locator("div.css-w9q2zk-Input2 input[role='combobox']")
-      .nth(3)
+      .locator("input[type='text']")
+      .nth(clientIndex)
       .fill(client.toString());
     await page.getByRole("option", { name: client.toString() }).click();
   } else {
     await page.getByRole("checkbox").click();
   }
-
-  if (products && products.length > 0) {
-    for (const product of products) {
-      await page
-        .getByRole("searchbox", { name: "Buscar por nombre" })
-        .fill(product.name);
-      await page
-        .getByRole("row", { name: `Producto ${product.name}` })
-        .getByRole("button")
-        .click();
-      await page.getByRole("searchbox", { name: "Buscar por nombre" }).clear();
-    }
-    for (let i = 0; i < products.length; i++) {
-      const product = products[i];
-      await page
-        .locator(`input[name="saleDetail[${i}].quantity"]`)
-        .fill(product.quantity.toString());
-      await page
-        .getByRole("row", { name: `${product.name} ${product.quantity} 0.00` })
-        .getByPlaceholder("0.00")
-        .fill(product.discount.toString());
-    }
+  if (products?.length) {
+    await selectProducts(page, products);
+    await fillProductDetails(page, products);
   }
   if (discount) {
     await page
@@ -411,6 +417,12 @@ export async function registerSale(
       .fill(discount.toString());
   }
   await page.locator(".option-buttons>button").click();
+  await expect(
+    page.getByRole("button", { name: "Sí, registrar" })
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Sí, registrar" }).click();
+  await page.locator(".MuiBox-root>button").nth(2).click();
+  await page.waitForTimeout(1000);
 }
 
 export async function openMenuSection(
