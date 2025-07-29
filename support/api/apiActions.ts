@@ -274,48 +274,45 @@ export async function getRandomProducts(count = 5) {
   return shuffled.slice(0, count);
 }
 
-// Verifica puntos de venta existentes via API
-export async function verifyPointOfSaleAvailability(
+// Obtiene el branchId actual del usuario autenticado
+export async function getCurrentBranchId(
   request: APIRequestContext,
   token: string
-): Promise<{ name: string; description: string }[]> {
-  try {
-    const response = await request.get(
-      "http://localhost:8001/api/v1/pointOfSale/list/2ddc962a-52e8-4db8-8407-509a2acb54cf",
-      {
-        headers: { Authorization: `Bearer ${token}` },
-      }
-    );
-    if (!response.ok()) {
-      return [];
+): Promise<string> {
+  const response = await request.get(
+    "http://localhost:8001/api/v1/branch/list",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
     }
-    const pointOfSales = await response.json();
-    return pointOfSales || [];
-  } catch (error) {
-    return [];
-  }
+  );
+
+  const branches = await response.json();
+  return branches[0].id;
 }
 
-// Verifica si un punto de venta específico fue agregado exitosamente
-export async function verifyPointOfSaleAdded(
+export async function verifyPointOfSaleAvailability(
   request: APIRequestContext,
   token: string,
-  pointOfSaleName: string
+  povName: string
 ): Promise<boolean> {
-  try {
-    const response = await request.get(
-      "http://localhost:8001/api/v1/pointOfSale/list/2ddc962a-52e8-4db8-8407-509a2acb54cf",
-      {
-        headers: { Authorization: `Bearer ${token}` },
-      }
-    );
-    if (!response.ok()) {
-      return true; // Si no puede verificar, asume que no existe
+  const branchId = await getCurrentBranchId(request, token);
+  const response = await request.get(
+    `http://localhost:8001/api/v1/pointOfSale/list/${branchId}`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
     }
-    const pointOfSales = await response.json();
-    const found = pointOfSales.some((pos) => pos.name === pointOfSaleName);
-    return !found; // true si NO se encuentra (fallo), false si se encuentra (éxito)
-  } catch (error) {
-    return true;
-  }
+  );
+
+  if (!response.ok()) return false;
+
+  const pointOfSales = await response.json();
+  return pointOfSales.some(
+    (pov) => pov.name.toLowerCase().trim() === povName.toLowerCase().trim()
+  );
 }

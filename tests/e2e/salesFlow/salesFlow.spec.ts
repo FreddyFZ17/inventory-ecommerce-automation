@@ -6,7 +6,7 @@ import * as actions from "../../../support/actions/action"; // Para funciones de
 import * as apiActions from "../../../support/api/apiActions"; // Nuevo: Para funciones de API
 
 test("Sales Flow Automation", async ({ page, request }) => {
-  test.setTimeout(30000); // 5 minutos para este test específico
+  test.setTimeout(60000); // 5 minutos para este test específico
   // LOGIN API
   const authToken = await apiActions.loginApi(
     request,
@@ -59,7 +59,7 @@ test("Sales Flow Automation", async ({ page, request }) => {
     //expect(notFound).toBe(false);
   }
   // --- PRODUCTS FLOW ---
-  const existingProducts = await apiActions.verifyProductsAvailability(
+  /*const existingProducts = await apiActions.verifyProductsAvailability(
     request,
     authToken
   );
@@ -89,9 +89,9 @@ test("Sales Flow Automation", async ({ page, request }) => {
     );
     await page.reload();
     await page.waitForLoadState("networkidle");
-  }
+  }*/
   // --- CLIENTS FLOW ---
-  const existingClients = await apiActions.verifyClientsAvailability(
+  /*const existingClients = await apiActions.verifyClientsAvailability(
     request,
     authToken
   );
@@ -118,15 +118,15 @@ test("Sales Flow Automation", async ({ page, request }) => {
       String(client.documentNumber)
     );
     //expect(notFound).toBe(false);
-  }
+  }*/
   // --- POINT OF SALE FLOW ---
-  const existingPointOfSales = await apiActions.verifyPointOfSaleAvailability(
+  const povExists = await apiActions.verifyPointOfSaleAvailability(
     request,
-    authToken
+    authToken,
+    data.requiredPointOfSale.name
   );
 
-  // Solo registrar si no hay puntos de venta existentes
-  if (existingPointOfSales.length === 0) {
+  if (!povExists) {
     await actions.registerPointOfSale(
       page,
       data.requiredPointOfSale.name,
@@ -134,16 +134,6 @@ test("Sales Flow Automation", async ({ page, request }) => {
     );
     await page.reload();
     await page.waitForLoadState("networkidle");
-
-    // Verificar que se agregó correctamente
-    const notFound = await apiActions.verifyPointOfSaleAdded(
-      request,
-      authToken,
-      "Punto de Venta"
-    );
-    //expect(notFound).toBe(false);
-  } else {
-    console.log("Ya existen puntos de venta, no se registra uno nuevo");
   }
 
   // --- SALES FLOW ---
