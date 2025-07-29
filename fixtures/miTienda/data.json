@@ -1,0 +1,59 @@
+{
+  "URL": "http://localhost:5174/",
+  "email": "daniperez1707199+1@gmail.com",
+  "password": "Admin_123",
+
+  "menuSection": {
+    "dashboard": "Dashboard",
+    "supplier": "Proveedores",
+    "category": "Categorías",
+    "unit_of_measure": "Unidad de Medida",
+    "product": "Productos",
+    "store_house": "Almacenes",
+    "purchase": "Pedidos",
+    "branch": "Sucursales",
+    "point_of_sale": "Puntos de Venta",
+    "client": "Clientes",
+    "sale": "Ventas",
+    "collaborator": "Colaboradores",
+    "ecommerce_sales": "Tienda Virtual"
+  },
+  "registerButton": {
+    "supplier": "Registrar Nuevo Proveedor",
+    "category": "Registrar Nueva Categoría",
+    "unit_of_measure": "Registrar Nueva Unidad de Medida",
+    "product": "Registrar Nuevo Producto",
+    "store_house": "Registrar Nuevo Almacen",
+    "purchase": "Registrar Nuevo Pedido",
+    "branch": "Registrar Nueva Sucursal",
+    "point_of_sale": "Registrar Nuevo Punto de Venta",
+    "client": "Registrar Nuevo Cliente",
+    "collaborator": "Registrar Nuevo Colaborador"
+  },
+  "button": {
+    "register": "Registrar"
+  },
+  "requiredUnitMeasures": ["CAPSULA", "TABLETA", "AMPOLLA", "TUBO", "FRASCO"],
+  "requiredCategories": {
+    "ANALGESICOS": "Medicamentos que alivian o eliminan el dolor. Incluyen no opioides (como paracetamol), opioides (como morfina) y adyuvantes usados en dolor neuropático.",
+    "DIGESTIVOS": "Productos que facilitan la digestión o alivian trastornos gastrointestinales. Incluyen antiácidos, enzimas digestivas, laxantes, antidiarreicos y protectores gástricos.",
+    "RESPIRATORIOS": "Medicamentos que mejoran la función pulmonar o alivian síntomas respiratorios. Usados en asma, resfriados, alergias y enfermedades pulmonares.",
+    "DERMATOLOGICOS": "Productos para el cuidado, tratamiento y protección de la piel. Incluyen cremas para dermatitis, cicatrizantes, antisépticos y cosméticos terapéuticos.",
+    "VITAMINAS": "Suplementos que aportan micronutrientes esenciales. Se dividen en liposolubles (A, D, E, K) e hidrosolubles (C, complejo B) para apoyar funciones como inmunidad y metabolismo."
+  },
+  "saleType": {
+    "salesNote": "NOTA DE VENTA",
+    "proforma": "PROFORMA",
+    "invoice": "FACTURAR"
+  },
+  "requiredPointOfSale": {
+    "name": "FarmaWorld",
+    "description": "Dirección: Av. Libertador Simón Bolívar 1219, Cochabamba Teléfono: 77755555"
+  },
+  "paymentMethod": {
+    "cash": "EFECTIVO",
+    "transfer": "TRANSFERENCIA BANCARIA",
+    "deposit": "DEPOSITO EN CUENTA",
+    "online": "PAGO ONLINE"
+  }
+}
