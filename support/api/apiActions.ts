@@ -250,10 +250,14 @@ export async function verifyCategoriesAvailability(
   }
 }
 
-export async function verifyProductsAvailability(request, token) {
+export async function verifyProductsAvailability(
+  request: APIRequestContext,
+  token: string,
+  branchId: string
+) {
   try {
     const response = await request.get(
-      "http://localhost:8001/api/v1/product?pageNumber=1&pageSize=100&sortOrder=DESC&branchId=778e48dd-e67d-4530-8efc-573d273357b3&search=",
+      `http://localhost:8001/api/v1/product?pageNumber=1&pageSize=100&sortOrder=DESC&branchId=${branchId}&search=`,
       {
         headers: { Authorization: `Bearer ${token}` },
       }
@@ -262,7 +266,7 @@ export async function verifyProductsAvailability(request, token) {
       return [];
     }
     const products = await response.json();
-    return products.items || [];
+    return products.items || products.content || [];
   } catch (error) {
     return [];
   }
@@ -296,9 +300,9 @@ export async function getCurrentBranchId(
 export async function verifyPointOfSaleAvailability(
   request: APIRequestContext,
   token: string,
+  branchId: string,
   povName: string
 ): Promise<boolean> {
-  const branchId = await getCurrentBranchId(request, token);
   const response = await request.get(
     `http://localhost:8001/api/v1/pointOfSale/list/${branchId}`,
     {
@@ -312,7 +316,133 @@ export async function verifyPointOfSaleAvailability(
   if (!response.ok()) return false;
 
   const pointOfSales = await response.json();
-  return pointOfSales.some(
+  const povs = Array.isArray(pointOfSales)
+    ? pointOfSales
+    : pointOfSales.items || pointOfSales.content || [];
+
+  return povs.some(
     (pov) => pov.name.toLowerCase().trim() === povName.toLowerCase().trim()
   );
+}
+
+export async function branchExists(
+  request: APIRequestContext,
+  token: string,
+  branchName: string
+): Promise<boolean> {
+  const response = await request.get(
+    "http://localhost:8001/api/v1/branch/list",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    }
+  );
+  if (!response.ok()) return false;
+  const data = await response.json();
+  console.log("Respuesta de branchExists:", data);
+  const branches = Array.isArray(data)
+    ? data
+    : data.items || data.content || [];
+  console.log(
+    "Nombres de sucursales encontrados:",
+    branches.map((b) => b.name)
+  );
+  return branches.some(
+    (b: { name: string }) =>
+      b.name.toLowerCase().trim() === branchName.toLowerCase().trim()
+  );
+}
+
+export async function getBranchByName(
+  request: APIRequestContext,
+  token: string,
+  branchName: string
+): Promise<any | null> {
+  const response = await request.get(
+    "http://localhost:8001/api/v1/branch/list",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    }
+  );
+  if (!response.ok()) return null;
+  const data = await response.json();
+  const branches = data.items || data.content || [];
+  return (
+    branches.find(
+      (b: { name: string }) =>
+        b.name.toLowerCase().trim() === branchName.toLowerCase().trim()
+    ) || null
+  );
+}
+
+export async function getAllBranches(
+  request: APIRequestContext,
+  token: string
+): Promise<any[]> {
+  const response = await request.get(
+    "http://localhost:8001/api/v1/branch/list",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    }
+  );
+  if (!response.ok()) return [];
+  const data = await response.json();
+  return Array.isArray(data) ? data : data.items || data.content || [];
+}
+
+export async function searchProductsByName(
+  request: APIRequestContext,
+  token: string,
+  branchId: string,
+  productName: string
+): Promise<any[]> {
+  const response = await request.get(
+    `http://localhost:8001/api/v1/product?pageNumber=1&pageSize=50&sortOrder=DESC&branchId=${branchId}&search=${encodeURIComponent(
+      productName
+    )}`,
+    {
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${token}`,
+      },
+    }
+  );
+  if (!response.ok()) return [];
+  const data = await response.json();
+  return Array.isArray(data.content) ? data.content : [];
+}
+
+export async function verifyRespimaxAvailability(
+  request: APIRequestContext,
+  token: string,
+  branchId: string
+): Promise<boolean> {
+  try {
+    const response = await request.get(
+      `http://localhost:8001/api/v1/product?pageNumber=1&pageSize=50&sortOrder=DESC&branchId=${branchId}&search=respimax`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
+    if (!response.ok()) {
+      return false;
+    }
+    const products = await response.json();
+    const exists = products.content?.some(
+      (item: { nameProduct: string }) =>
+        item.nameProduct.toLowerCase().trim() ===
+        "respimax jarabe".toLowerCase().trim()
+    );
+    return !!exists;
+  } catch (error) {
+    return false;
+  }
 }

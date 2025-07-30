@@ -1,6 +1,6 @@
 {
   "URL": "http://localhost:5174/",
-  "email": "daniperez1707199+1@gmail.com",
+  "email": "freddyfernandez2508+2@gmail.com",
   "password": "Admin_123",
 
   "menuSection": {
@@ -48,6 +48,10 @@
   },
   "requiredPointOfSale": {
     "name": "FarmaWorld",
+    "description": "Dirección: Av. Libertador Simón Bolívar 1219, Cochabamba Teléfono: 77755555"
+  },
+  "requiredBranch": {
+    "name": "SUCURSAL PRINCIPAL",
     "description": "Dirección: Av. Libertador Simón Bolívar 1219, Cochabamba Teléfono: 77755555"
   },
   "paymentMethod": {

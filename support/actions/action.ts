@@ -19,7 +19,7 @@ export async function login(
   await page.locator('input[name="username"]').fill(finalEmail);
   await page.locator('input[name="password"]').fill(finalPassword);
   await page.getByRole("button", { name: "Ingresar" }).click();
-  //await expect(page.getByRole("button", { name: "User Avatar" })).toBeVisible();
+  await expect(page).toHaveURL(/.*\/dashboard\/statistics/);
 }
 
 export async function registerSupplier(
@@ -155,6 +155,10 @@ export async function registerBranch(
   await page.getByRole("spinbutton").fill(finalContact);
   await page.locator('input[name="location"]').fill(finalLocation);
   await page.getByRole("button", { name: data.button.register }).click();
+  await expect(
+    page.getByRole("dialog", { name: "¡El registro ha sido exitoso!" })
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cerrar" }).click();
 }
 
 export async function registerPointOfSale(
@@ -307,7 +311,7 @@ export async function registerProduct(
     .fill(finalUnitPrice.toString());
   await page
     .locator('input[name="stock"]')
-    .fill(utils.generateRandomNumberInRange(1, 99).toString());
+    .fill(utils.generateRandomNumberInRange(15, 99).toString());
   await page
     .locator('textarea[name="description"]')
     .fill(finalDescriptionProduct);
@@ -363,7 +367,7 @@ export async function registerSale(
   saleType?: string,
   pointOfSale?: string,
   paymentMethod?: string,
-  client?: number | boolean,
+  client?: string,
   products?: Array<{ name: string; quantity: number; discount: number }>,
   discount?: number,
   hasBilling?: boolean
@@ -393,16 +397,12 @@ export async function registerSale(
   await page.locator("input[type='text']").nth(2).fill(finalPointOfSale);
   await page.getByRole("option", { name: finalPointOfSale }).click();
   const isProforma = finalSaleType === "PROFORMA";
-  const clientIndex = isProforma ? 3 : 4;
   if (!isProforma) {
     await page.locator("input[type='text']").nth(3).fill(finalPaymentMethod);
     await page.getByRole("option", { name: finalPaymentMethod }).click();
   }
-  if (client) {
-    await page
-      .locator("input[type='text']")
-      .nth(clientIndex)
-      .fill(client.toString());
+  if (client !== undefined) {
+    await page.locator("input[type='text']").nth(4).fill(client.toString());
     await page.getByRole("option", { name: client.toString() }).click();
   } else {
     await page.getByRole("checkbox").click();
@@ -421,8 +421,8 @@ export async function registerSale(
     page.getByRole("button", { name: "Sí, registrar" })
   ).toBeVisible();
   await page.getByRole("button", { name: "Sí, registrar" }).click();
-  await page.locator(".MuiBox-root>button").nth(2).click();
-  await page.waitForTimeout(1000);
+  await page.reload();
+  await page.waitForLoadState("networkidle");
 }
 
 export async function openMenuSection(
