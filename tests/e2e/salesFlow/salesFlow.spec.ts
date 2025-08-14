@@ -15,6 +15,9 @@ test("Sales Flow Automation", async ({ page, request }) => {
   );
   // Tiene Facturacion?
   const hasBilling = await apiActions.isBillingEnabled(request, authToken);
+  if (!hasBilling) {
+    console.warn("El usuario no tiene facturación habilitada.");
+  }
   // LOGIN UI
   await actions.login(page);
   // --- UNIT MEASURES FLOW ---
@@ -109,6 +112,8 @@ test("Sales Flow Automation", async ({ page, request }) => {
   );
   const randomProducts = await apiActions.getRandomProducts(3);
   const registeredProductNames: string[] = [];
+  const registeredProductData: Array<{ name: string; price: number }> = [];
+  const registeredProducts: Array<{ name: string; unitPrice: number }> = [];
 
   for (const product of randomProducts) {
     const coincidencias = await apiActions.searchProductsByName(
@@ -124,6 +129,15 @@ test("Sales Flow Automation", async ({ page, request }) => {
     );
 
     registeredProductNames.push(product.nameProduct);
+    registeredProductData.push({
+      name: product.nameProduct,
+      price: Number(product.unitPrice),
+    });
+
+    registeredProducts.push({
+      name: product.nameProduct,
+      unitPrice: Number(product.unitPrice),
+    });
 
     if (!exists) {
       await actions.registerProduct(
@@ -287,4 +301,539 @@ test("Sales Flow Automation", async ({ page, request }) => {
   );
   await page.reload();
   await page.waitForLoadState("networkidle");
+});
+
+test("Ecommerce flow automation", async ({ page, request, context }) => {
+  test.setTimeout(90000); // 1 minuto para este test específico
+  // LOGIN API
+  const authToken = await apiActions.loginApi(
+    request,
+    data.email,
+    data.password
+  );
+  // Tiene Facturacion?
+  const hasBilling = await apiActions.isBillingEnabled(request, authToken);
+  if (!hasBilling) {
+    console.log("El usuario no tiene facturación habilitada.");
+  }
+  // LOGIN UI
+  await actions.login(page);
+
+  // Selecciona siempre la sucursal "CASA MATRIZ"
+  await actions.ensureMainBranchSelected(page);
+  console.log("Sucursal 'CASA MATRIZ' seleccionada.");
+
+  // --- OBTENER branchId DE CASA MATRIZ ---
+  const branches = await apiActions.getAllBranches(request, authToken);
+  const casaMatrizBranch = branches.find(
+    (b: { name: string }) => b.name.toLowerCase().trim() === "casa matriz"
+  );
+  if (!casaMatrizBranch) {
+    throw new Error('No se encontró la sucursal "CASA MATRIZ".');
+  }
+  const branchId = casaMatrizBranch.id;
+
+  const missingUnits = await apiActions.verifyUnitMeasuresAvailability(
+    request,
+    authToken,
+    data.requiredUnitMeasures
+  );
+  // Registrar todas las unidades de medida
+  for (const unit of missingUnits) {
+    await actions.registerUnitOfMeasure(page, unit, hasBilling);
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    await actions.openMenuSection(data.menuSection.dashboard, page);
+    const notFound = await apiActions.verifyUnitMeasureAdded(
+      request,
+      authToken,
+      unit
+    );
+  }
+
+  // --- CATEGORIES FLOW ---
+  const requiredCategoryLabels = Object.keys(data.requiredCategories);
+  const missingCategories = await apiActions.verifyCategoriesAvailability(
+    request,
+    authToken,
+    requiredCategoryLabels
+  );
+
+  for (const label of missingCategories) {
+    const description = data.requiredCategories[label];
+    await actions.registerCategory(page, label, description);
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    const notFound = await apiActions.verifyCategoryAdded(
+      request,
+      authToken,
+      label
+    );
+  }
+  // --- PRODUCTS FLOW ---
+  const existingProducts = await apiActions.verifyProductsAvailability(
+    request,
+    authToken,
+    branchId
+  );
+  const randomProducts = await apiActions.getRandomProducts(3);
+  const registeredProductNames: string[] = [];
+  const registeredProducts: Array<{ name: string; unitPrice: number }> = [];
+
+  for (const product of randomProducts) {
+    const coincidencias = await apiActions.searchProductsByName(
+      request,
+      authToken,
+      branchId,
+      product.nameProduct
+    );
+    const exists = coincidencias.some(
+      (item: { nameProduct: string }) =>
+        item.nameProduct.toLowerCase().trim() ===
+        product.nameProduct.toLowerCase().trim()
+    );
+
+    registeredProductNames.push(product.nameProduct);
+    registeredProducts.push({
+      name: product.nameProduct,
+      unitPrice: Number(product.unitPrice),
+    });
+
+    if (!exists) {
+      await actions.registerProduct(
+        page,
+        hasBilling
+          ? utils.getRandomStringFromArray(dinamicData.SIATCode)
+          : undefined,
+        product.nameProduct,
+        product.unitOfMeasure,
+        product.category,
+        product.unitPrice.toString(),
+        product.descriptionProduct,
+        undefined,
+        hasBilling
+      );
+      await page.reload();
+      await page.waitForLoadState("networkidle");
+    }
+  }
+
+  // --- ECOMMERCE FLOW ---
+  const ecommercePage = await context.newPage();
+  await ecommercePage.goto(data.URLEcommerce);
+  await expect(ecommercePage).toHaveURL(data.URLEcommerce);
+
+  // Buscar y añade al carrito todos los productos registrados
+  for (const productName of registeredProductNames) {
+    await ecommercePage
+      .getByRole("searchbox", { name: "Buscar productos..." })
+      .fill(productName);
+    await ecommercePage
+      .getByRole("searchbox", { name: "Buscar productos..." })
+      .press("Enter");
+    console.log(`Buscando producto: ${productName}`);
+    await expect(
+      ecommercePage.getByText(productName.toUpperCase(), { exact: true })
+    ).toBeVisible();
+    console.log(`Producto "${productName}" existente.`);
+    await utils.safeClick(
+      ecommercePage.getByText(productName.toUpperCase(), { exact: true })
+    );
+    await utils.safeClick(
+      ecommercePage.getByRole("button", { name: "AGREGAR AL CARRITO" })
+    );
+  }
+  await utils.safeClick(
+    ecommercePage.getByRole("button", { name: "Ver carrito" })
+  );
+  await utils.safeClick(
+    ecommercePage.getByRole("button", { name: "Finalizar Compra" })
+  );
+
+  let expectedTotal = 0;
+  for (const { name, unitPrice } of registeredProducts) {
+    const upperProductName = name.toUpperCase();
+    const escapedProductName = upperProductName.replace(
+      /[-\/\\^$*+?.()|[\]{}]/g,
+      "\\$&"
+    );
+    const dynamicRegex = new RegExp(`^${escapedProductName}\\(0\\)-\\+$`);
+    const spinButtonLocator = ecommercePage
+      .locator("div")
+      .filter({ hasText: dynamicRegex })
+      .getByRole("spinbutton");
+    const randomQty = utils.generateRandomNumberInRange(1, 10);
+    await utils.safeFill(spinButtonLocator, randomQty.toString());
+    const subtotal = +(randomQty * unitPrice).toFixed(2);
+    expectedTotal += subtotal;
+    console.log(
+      `Producto: ${name}, Cantidad: ${randomQty}, Precio Unitario: ${unitPrice.toFixed(
+        2
+      )}, Subtotal: ${subtotal.toFixed(2)}`
+    );
+  }
+  expectedTotal = +expectedTotal.toFixed(2);
+  console.log(`Total esperado: ${expectedTotal.toFixed(2)}`);
+  // Llenamos el formulario de compra
+  const name = utils.getRandomStringFromArray(dinamicData.name);
+  const lastName = utils.getRandomStringFromArray(dinamicData.lastName);
+  const email = utils.getRandomStringFromArray(dinamicData.email);
+  const phone = utils.generateRandomNumber(8);
+  const documentNumber = utils.generateRandomNumber(7);
+  const documentType = utils.getRandomStringFromArray(dinamicData.documentType);
+  const address = utils.getRandomStringFromArray(dinamicData.location);
+  const homeDelivery = true;
+  await utils.safeClick(
+    ecommercePage.getByRole("button", { name: "Finalizar Compra" }).nth(1)
+  );
+  await utils.safeFill(
+    ecommercePage.locator("input[type='text']").nth(0),
+    name
+  );
+  await utils.safeFill(
+    ecommercePage.locator("input[type='text']").nth(1),
+    lastName
+  );
+  await utils.safeFill(
+    ecommercePage.locator(".input-rounded-wrapper>input[type='email']"),
+    email
+  );
+  await utils.safeFill(ecommercePage.locator("input[type='tel']"), phone);
+  await utils.safeFill(
+    ecommercePage.locator("input[type='text']").nth(2),
+    documentNumber.toString()
+  );
+
+  console.log("TIPO DE DOCUMENTO:", documentType);
+  await ecommercePage.getByText("CI", { exact: true }).click();
+  if (documentType !== "CI") {
+    await ecommercePage.getByText(documentType, { exact: true }).click();
+  }
+
+  await utils.safeFill(
+    ecommercePage.locator(".input-rounded-wrapper-textarea>textarea"),
+    address
+  );
+
+  if (!homeDelivery) {
+    await ecommercePage.getByText("Envío a Domicilio").click();
+    await ecommercePage.getByText("Recoger en Tienda").click();
+  }
+
+  await utils.safeClick(
+    ecommercePage.getByRole("button", { name: "Continuar", exact: true })
+  );
+  await expect(
+    ecommercePage.getByRole("button", { name: "Continuar", exact: true })
+  ).toBeVisible();
+  await utils.safeClick(
+    ecommercePage.getByRole("button", { name: "Continuar", exact: true })
+  );
+  console.log(
+    "Compra registrada correctamente con los siguientes datos: Nombre: " +
+      name +
+      lastName +
+      ", Email: " +
+      email +
+      ", Teléfono: " +
+      phone +
+      ", Documento: " +
+      documentNumber +
+      ", Tipo de Documento: " +
+      documentType
+  );
+  const receiptNumber = utils.generateRandomNumber(14);
+  await utils.safeFill(
+    ecommercePage.locator("input[type='text']"),
+    receiptNumber
+  );
+  await utils.safeClick(
+    ecommercePage.getByRole("button", { name: "×" }).nth(1)
+  );
+  console.log(
+    `Compra realizada con éxito. Número de recibo: ${receiptNumber}, Total esperado: ${expectedTotal.toFixed(
+      2
+    )}`
+  );
+  // -- Flujo para validar la compra en Inventario --
+  await page.bringToFront();
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await actions.openMenuSection(data.menuSection.ecommerce_sales, page);
+  await expect(
+    page.locator(".MuiTableCell-root > button").first()
+  ).toBeVisible();
+  const lastSaleEcommerce = await page
+    .locator(".MuiTableBody-root > tr")
+    .first()
+    .innerText();
+  console.log("Última venta registrada en ecommerce:", lastSaleEcommerce);
+  console.log("Nombre del cliente:", name);
+  console.log("Total esperado:", expectedTotal.toFixed(2));
+
+  const normalizedName = name.trim().toUpperCase();
+  const saleText = lastSaleEcommerce.toUpperCase();
+  const totalMatch =
+    saleText.includes(expectedTotal.toString()) ||
+    saleText.includes(expectedTotal.toFixed(2));
+  const nameMatch = saleText.includes(normalizedName);
+
+  if (!nameMatch || !totalMatch) {
+    throw new Error(
+      `No se encontró la venta con nombre "${name}" y total "${expectedTotal.toFixed(
+        2
+      )}" en el panel de ventas de ecommerce.`
+    );
+  }
+  const normalizedFullName = `${name.trim().toUpperCase()} ${lastName
+    .trim()
+    .toUpperCase()}`;
+  const totalStr =
+    expectedTotal % 1 === 0
+      ? expectedTotal.toFixed(0)
+      : expectedTotal.toString();
+
+  // Expresión regular: número, espacios, nombre completo, espacios, total (puede tener uno o dos decimales)
+  const rowPattern = new RegExp(
+    `^\\d+\\s+${normalizedFullName}\\s+${totalStr}`,
+    "i"
+  );
+
+  const lastSaleRow = page.getByRole("row", { name: rowPattern });
+  await expect(
+    lastSaleRow.getByRole("button", { name: /detalle/i })
+  ).toBeVisible();
+  await lastSaleRow.getByRole("button", { name: /detalle/i }).click();
+  //Validamos los datos del cliente en ecommerce
+  const expectedClientInfo =
+    `Cliente: ${name.trim().toUpperCase()} ${lastName.trim().toUpperCase()}` +
+    `Email: ${email}` +
+    `Documento: ${documentNumber}` +
+    `Tipo de documento: ${documentType}` +
+    `Tipo de compra: Envío a domicilio` +
+    `Contacto: ${phone}`;
+
+  await expect(page.locator(".MuiDialogContent-root>div").nth(0)).toContainText(
+    expectedClientInfo
+  );
+  // Validamos los productos en ecommerce
+  const tbodyLocator = page.locator(".MuiDialogContent-root>div>table>tbody");
+  for (const { name } of registeredProducts) {
+    await expect(tbodyLocator).toContainText(name.toUpperCase());
+    console.log(
+      `Producto "${name.toUpperCase()}" encontrado en la venta de ecommerce.`
+    );
+  }
+  // Validamos el total de la venta en ecommerce
+  await expect(page.locator(".MuiDialogContent-root>div").nth(1)).toContainText(
+    `Total con descuento: ${expectedTotal.toString()}`
+  );
+
+  await page.getByRole("button", { name: "Cerrar" }).click();
+
+  await expect(
+    lastSaleRow.getByRole("button", { name: /aceptar/i })
+  ).toBeVisible();
+  await lastSaleRow.getByRole("button", { name: /aceptar/i }).click();
+  await utils.safeClick(page.getByRole("button", { name: "Confirmar" }));
+  await utils.safeClick(page.getByRole("button", { name: "OK" }));
+  //Validar que la venta de ecommerce esté en el listado de ventas generales
+  await actions.openMenuSection(data.menuSection.sale, page);
+  await utils.safeClick(page.getByText("Lista de ventas"));
+
+  await utils.safeFill(page.getByPlaceholder("Buscar por nombre"), name);
+
+  const rowRegex = new RegExp(
+    `${normalizedFullName}.*ECOMMERCE.*${totalStr}`,
+    "i"
+  );
+
+  await expect(page.locator(".rdt_TableRow").first()).toContainText(rowRegex);
+});
+
+test("Pedidos", async ({ page, request, context }) => {
+  test.setTimeout(30000);
+  // LOGIN API
+  const authToken = await apiActions.loginApi(
+    request,
+    data.email,
+    data.password
+  );
+  // Tiene Facturacion?
+  const hasBilling = await apiActions.isBillingEnabled(request, authToken);
+  if (!hasBilling) {
+    console.log("El usuario no tiene facturación habilitada.");
+  }
+  // LOGIN UI
+  await actions.login(page);
+
+  // Selecciona siempre la sucursal "CASA MATRIZ"
+  await actions.ensureMainBranchSelected(page);
+  console.log("Sucursal 'CASA MATRIZ' seleccionada.");
+
+  // --- OBTENER branchId DE CASA MATRIZ ---
+  const branches = await apiActions.getAllBranches(request, authToken);
+  const casaMatrizBranch = branches.find(
+    (b: { name: string }) => b.name.toLowerCase().trim() === "casa matriz"
+  );
+  if (!casaMatrizBranch) {
+    throw new Error('No se encontró la sucursal "CASA MATRIZ".');
+  }
+  const branchId = casaMatrizBranch.id;
+
+  const missingUnits = await apiActions.verifyUnitMeasuresAvailability(
+    request,
+    authToken,
+    data.requiredUnitMeasures
+  );
+  // Registrar Proveedor
+  const requiredSuppliers = [
+    "ALIMENTOS TARUMA21",
+    "DISTRIBUIDORA EL ROBLE21",
+    "GRUPO SOL ANDINO21",
+  ];
+
+  const existingSuppliers = await apiActions.verifySuppliersAvailability(
+    request,
+    authToken
+  );
+
+  const suppliersToRegister = requiredSuppliers.filter(
+    (supplierName) =>
+      !existingSuppliers.some(
+        (existing) =>
+          existing.name.trim().toUpperCase() ===
+          supplierName.trim().toUpperCase()
+      )
+  );
+
+  for (const supplierName of suppliersToRegister) {
+    await actions.registerSupplier(page, supplierName);
+    console.log(`Proveedor registrado: ${supplierName}`);
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+  }
+
+  // Registrar almacenes
+  const requiredWarehouses = [
+    {
+      name: "ALMACÉN CENTRAL11",
+      location: "Av. Mariscal Santa",
+    },
+    { name: "ALMACÉN SECUNDARIO11", location: "Calle Colón , Cochabamba" },
+    { name: "ALMACÉN DE RESPALDO11", location: "Calle Ayacucho , La Paz" },
+  ];
+  const existingWarehouses = await apiActions.verifyWarehousesAvailability(
+    request,
+    authToken,
+    branchId
+  );
+  const warehousesToRegister = requiredWarehouses.filter(
+    (warehouse) =>
+      !existingWarehouses.some(
+        (existing) =>
+          existing.name.trim().toUpperCase() ===
+          warehouse.name.trim().toUpperCase()
+      )
+  );
+  for (const { name, location } of warehousesToRegister) {
+    await actions.registerStoreHouse(page, name, location);
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+  }
+
+  // Registrar Pedido
+  // Obtén todos los almacenes, proveedores y productos registrados
+  const warehouses = await apiActions.getStoreHousesNameAndID(
+    request,
+    authToken,
+    branchId
+  );
+  const suppliers = await apiActions.getSupplierNamesAndIds(request, authToken);
+  const products = await apiActions.getProductNamesAndIds(
+    request,
+    authToken,
+    branchId
+  );
+
+  // Filtra los 3 almacenes registrados anteriormente
+  const requiredWarehouseNames = ["ALMACÉN CENTRAL11"];
+  const filteredWarehouses = warehouses.filter((w) =>
+    requiredWarehouseNames.includes(w.name)
+  );
+
+  // Obtén el proveedor "ALIMENTOS TARUMA21"
+  const selectedSupplier = suppliers.find(
+    (s) => s.name.trim().toUpperCase() === "ALIMENTOS TARUMA21"
+  );
+  if (!selectedSupplier) {
+    throw new Error('Proveedor "ALIMENTOS TARUMA21" no encontrado.');
+  }
+
+  // Filtra los productos requeridos
+  const requiredProductNames = ["VITAFIX D", "DERMACTIVE GEL"];
+  const filteredProducts = products.filter((p) =>
+    requiredProductNames.includes(p.name)
+  );
+  if (filteredProducts.length !== requiredProductNames.length) {
+    throw new Error("No se encontraron todos los productos requeridos.");
+  }
+
+  // Muestra los datos filtrados
+  console.log("Almacenes seleccionados:", filteredWarehouses);
+  console.log("Proveedor seleccionado:", selectedSupplier);
+  console.log("Productos seleccionados:", filteredProducts);
+
+  // Construye el detalle del pedido
+  const detail = filteredProducts.map((p, idx) => ({
+    productId: p.id,
+    storeHouseId: filteredWarehouses[idx % filteredWarehouses.length].id,
+    quantity: (Math.floor(Math.random() * 101) + 100).toFixed(2),
+    unitPriceBuy: (Math.floor(Math.random() * 91) + 10).toFixed(2),
+    unitPriceSale: (Math.floor(Math.random() * 91) + 20).toFixed(2),
+    discount: "0.00",
+  }));
+
+  // Construye el objeto del pedido
+  const purchase = {
+    supplierId: selectedSupplier.id,
+    purchaseDate: new Date().toISOString(),
+    paymentType: "COUNTED",
+    withInvoice: false,
+    detail,
+    branchId,
+  };
+
+  // Realiza el POST para registrar el pedido
+  const response = await apiActions.registerPurchase(
+    request,
+    authToken,
+    purchase
+  );
+
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+
+  // Construye el array de productos para completar el pedido
+  const productsToComplete = filteredProducts.map((p) => ({
+    name: p.name,
+    quantity: Number(detail.find((d) => d.productId === p.id)?.quantity) || 1,
+    purchasePrice:
+      Number(detail.find((d) => d.productId === p.id)?.unitPriceBuy) || 1,
+  }));
+
+  const totalCompra = productsToComplete.reduce(
+    (acc: number, prod) => acc + prod.quantity * prod.purchasePrice,
+    0
+  );
+
+  console.log("Total de la compra:", totalCompra.toFixed(2));
+
+  // Llama a la función con el array correcto
+  await actions.completeLastOrder(
+    page,
+    totalCompra,
+    "ALIMENTOS TARUMA21",
+    productsToComplete
+  );
 });
