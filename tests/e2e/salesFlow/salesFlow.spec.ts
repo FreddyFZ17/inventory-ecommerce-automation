@@ -2,8 +2,8 @@ import { test, expect } from "@playwright/test";
 import data from "../../../fixtures/miTienda/data.json";
 import dinamicData from "../../../fixtures/miTienda/dinamicData.json";
 import * as utils from "../../../support/utils";
-import * as actions from "../../../support/actions/action"; // Para funciones de UI
-import * as apiActions from "../../../support/api/apiActions"; // Nuevo: Para funciones de API
+import * as actions from "../../../support/actions/action";
+import * as apiActions from "../../../support/api/apiActions";
 
 test("Sales Flow Automation", async ({ page, request }) => {
   test.setTimeout(200000); // 5 minutos para este test específico
@@ -304,7 +304,8 @@ test("Sales Flow Automation", async ({ page, request }) => {
 });
 
 test("Ecommerce flow automation", async ({ page, request, context }) => {
-  test.setTimeout(90000); // 1 minuto para este test específico
+  test.setTimeout(90000);
+
   // LOGIN API
   const authToken = await apiActions.loginApi(
     request,
@@ -333,22 +334,18 @@ test("Ecommerce flow automation", async ({ page, request, context }) => {
   }
   const branchId = casaMatrizBranch.id;
 
+  // --- UNIT MEASURES FLOW ---
   const missingUnits = await apiActions.verifyUnitMeasuresAvailability(
     request,
     authToken,
     data.requiredUnitMeasures
   );
-  // Registrar todas las unidades de medida
   for (const unit of missingUnits) {
     await actions.registerUnitOfMeasure(page, unit, hasBilling);
     await page.reload();
     await page.waitForLoadState("networkidle");
     await actions.openMenuSection(data.menuSection.dashboard, page);
-    const notFound = await apiActions.verifyUnitMeasureAdded(
-      request,
-      authToken,
-      unit
-    );
+    await apiActions.verifyUnitMeasureAdded(request, authToken, unit);
   }
 
   // --- CATEGORIES FLOW ---
@@ -358,24 +355,15 @@ test("Ecommerce flow automation", async ({ page, request, context }) => {
     authToken,
     requiredCategoryLabels
   );
-
   for (const label of missingCategories) {
     const description = data.requiredCategories[label];
     await actions.registerCategory(page, label, description);
     await page.reload();
     await page.waitForLoadState("networkidle");
-    const notFound = await apiActions.verifyCategoryAdded(
-      request,
-      authToken,
-      label
-    );
+    await apiActions.verifyCategoryAdded(request, authToken, label);
   }
+
   // --- PRODUCTS FLOW ---
-  const existingProducts = await apiActions.verifyProductsAvailability(
-    request,
-    authToken,
-    branchId
-  );
   const randomProducts = await apiActions.getRandomProducts(3);
   const registeredProductNames: string[] = [];
   const registeredProducts: Array<{ name: string; unitPrice: number }> = [];
@@ -418,26 +406,189 @@ test("Ecommerce flow automation", async ({ page, request, context }) => {
     }
   }
 
+  // --- PROVEEDORES FLOW ---
+  const requiredSuppliers = [
+    "ALIMENTOS TARUMA21",
+    "DISTRIBUIDORA EL ROBLE21",
+    "GRUPO SOL ANDINO21",
+  ];
+  const existingSuppliers = await apiActions.verifySuppliersAvailability(
+    request,
+    authToken
+  );
+  const suppliersToRegister = requiredSuppliers.filter(
+    (supplierName) =>
+      !existingSuppliers.some(
+        (existing) =>
+          existing.name.trim().toUpperCase() ===
+          supplierName.trim().toUpperCase()
+      )
+  );
+  for (const supplierName of suppliersToRegister) {
+    await actions.registerSupplier(page, supplierName);
+    console.log(`Proveedor registrado: ${supplierName}`);
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+  }
+
+  // --- ALMACENES FLOW ---
+  const requiredWarehouses = [
+    { name: "ALMACÉN CENTRAL11", location: "Av. Mariscal Santa" },
+    { name: "ALMACÉN SECUNDARIO11", location: "Calle Colón , Cochabamba" },
+    { name: "ALMACÉN DE RESPALDO11", location: "Calle Ayacucho , La Paz" },
+  ];
+  const existingWarehouses = await apiActions.verifyWarehousesAvailability(
+    request,
+    authToken,
+    branchId
+  );
+  const warehousesToRegister = requiredWarehouses.filter(
+    (warehouse) =>
+      !existingWarehouses.some(
+        (existing) =>
+          existing.name.trim().toUpperCase() ===
+          warehouse.name.trim().toUpperCase()
+      )
+  );
+  for (const { name, location } of warehousesToRegister) {
+    await actions.registerStoreHouse(page, name, location);
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+  }
+
+  // --- FLUJO DE PEDIDO INTEGRADO ---
+  const warehouses = await apiActions.getStoreHousesNameAndID(
+    request,
+    authToken,
+    branchId
+  );
+  const suppliers = await apiActions.getSupplierNamesAndIds(request, authToken);
+  const products = await apiActions.getProductNamesAndIds(
+    request,
+    authToken,
+    branchId
+  );
+
+  // Filtra almacén principal
+  const filteredWarehouses = warehouses.filter((w) =>
+    ["ALMACÉN CENTRAL11"].includes(w.name)
+  );
+  // Proveedor principal
+  const selectedSupplier = suppliers.find(
+    (s) => s.name.trim().toUpperCase() === "ALIMENTOS TARUMA21"
+  );
+  if (!selectedSupplier) {
+    throw new Error('Proveedor "ALIMENTOS TARUMA21" no encontrado.');
+  }
+  // Filtra productos registrados
+  const filteredProducts = products.filter((p) =>
+    registeredProductNames.some(
+      (regName) => regName.toLowerCase().trim() === p.name.toLowerCase().trim()
+    )
+  );
+  if (filteredProducts.length !== registeredProductNames.length) {
+    throw new Error("No se encontraron todos los productos registrados.");
+  }
+
+  // Construye el detalle del pedido
+  const detail = filteredProducts.map((p, idx) => ({
+    productId: p.id,
+    storeHouseId: filteredWarehouses[idx % filteredWarehouses.length].id,
+    quantity: (Math.floor(Math.random() * 101) + 100).toFixed(2),
+    unitPriceBuy: registeredProducts[idx].unitPrice.toFixed(2),
+    unitPriceSale: (registeredProducts[idx].unitPrice + 10).toFixed(2),
+    discount: "0.00",
+  }));
+
+  // Construye el objeto del pedido
+  const purchase = {
+    supplierId: selectedSupplier.id,
+    purchaseDate: new Date().toISOString(),
+    paymentType: "COUNTED",
+    withInvoice: false,
+    detail,
+    branchId,
+  };
+
+  // Realiza el POST para registrar el pedido
+  await apiActions.registerPurchase(request, authToken, purchase);
+
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+
+  // COMPLETAR PEDIDO Y AÑADIR STOCK
+  const productsToComplete = filteredProducts.map((p) => ({
+    name: p.name,
+    quantity: Number(detail.find((d) => d.productId === p.id)?.quantity) || 1,
+    purchasePrice:
+      Number(detail.find((d) => d.productId === p.id)?.unitPriceBuy) || 1,
+  }));
+
+  await actions.completeLastOrder(
+    page,
+    "ALIMENTOS TARUMA21",
+    productsToComplete
+  );
+
+  // Validación de precios en el panel de productos
+  for (const prod of filteredProducts) {
+    const finalProductName = prod.name;
+    const expectedPrice =
+      detail.find((d) => d.productId === prod.id)?.unitPriceSale ?? "";
+
+    await actions.openMenuSection(data.menuSection.product, page);
+    await expect(page).toHaveURL(/.*\/dashboard\/product/);
+    await page.locator("input[class='search']").fill(finalProductName);
+    const rowLocator = page
+      .locator("div[role='row']")
+      .filter({ hasText: finalProductName });
+    await expect(rowLocator).toBeVisible();
+    await expect(rowLocator).toContainText(finalProductName);
+    await expect(rowLocator).toContainText(expectedPrice);
+
+    console.log(
+      `Producto registrado: ${finalProductName} con precio de venta: ${expectedPrice}`
+    );
+  }
+
   // --- ECOMMERCE FLOW ---
   const ecommercePage = await context.newPage();
   await ecommercePage.goto(data.URLEcommerce);
   await expect(ecommercePage).toHaveURL(data.URLEcommerce);
 
+  // Obtén los productos actualizados desde la API para usar los precios de venta correctos
+  const productsFromAPI = await apiActions.getProductNamesAndIds(
+    request,
+    authToken,
+    branchId
+  );
+  const ecommerceProducts = productsFromAPI
+    .filter((p) =>
+      registeredProductNames.some(
+        (regName) =>
+          regName.toLowerCase().trim() === p.name.toLowerCase().trim()
+      )
+    )
+    .map((p) => ({
+      name: p.name,
+      unitPrice: Number(p.unitPriceSale), // usa el precio actualizado
+    }));
+
   // Buscar y añade al carrito todos los productos registrados
-  for (const productName of registeredProductNames) {
+  for (const { name } of ecommerceProducts) {
     await ecommercePage
       .getByRole("searchbox", { name: "Buscar productos..." })
-      .fill(productName);
+      .fill(name);
     await ecommercePage
       .getByRole("searchbox", { name: "Buscar productos..." })
       .press("Enter");
-    console.log(`Buscando producto: ${productName}`);
+    console.log(`Buscando producto: ${name}`);
     await expect(
-      ecommercePage.getByText(productName.toUpperCase(), { exact: true })
+      ecommercePage.getByText(name.toUpperCase(), { exact: true })
     ).toBeVisible();
-    console.log(`Producto "${productName}" existente.`);
+    console.log(`Producto "${name}" existente.`);
     await utils.safeClick(
-      ecommercePage.getByText(productName.toUpperCase(), { exact: true })
+      ecommercePage.getByText(name.toUpperCase(), { exact: true })
     );
     await utils.safeClick(
       ecommercePage.getByRole("button", { name: "AGREGAR AL CARRITO" })
@@ -451,7 +602,7 @@ test("Ecommerce flow automation", async ({ page, request, context }) => {
   );
 
   let expectedTotal = 0;
-  for (const { name, unitPrice } of registeredProducts) {
+  for (const { name, unitPrice } of ecommerceProducts) {
     const upperProductName = name.toUpperCase();
     const escapedProductName = upperProductName.replace(
       /[-\/\\^$*+?.()|[\]{}]/g,
@@ -580,7 +731,7 @@ test("Ecommerce flow automation", async ({ page, request, context }) => {
 
   if (!nameMatch || !totalMatch) {
     throw new Error(
-      `No se encontró la venta con nombre "${name}" y total "${expectedTotal.toFixed(
+      `No se encontró la venta with nombre "${name}" y total "${expectedTotal.toFixed(
         2
       )}" en el panel de ventas de ecommerce.`
     );
@@ -793,6 +944,7 @@ test("Pedidos", async ({ page, request, context }) => {
     unitPriceSale: (Math.floor(Math.random() * 91) + 20).toFixed(2),
     discount: "0.00",
   }));
+  console.log("Detalle del pedido:", detail);
 
   // Construye el objeto del pedido
   const purchase = {
@@ -832,8 +984,26 @@ test("Pedidos", async ({ page, request, context }) => {
   // Llama a la función con el array correcto
   await actions.completeLastOrder(
     page,
-    totalCompra,
     "ALIMENTOS TARUMA21",
     productsToComplete
   );
+  for (const prod of filteredProducts) {
+    const finalProductName = prod.name;
+    const expectedPrice =
+      detail.find((d) => d.productId === prod.id)?.unitPriceSale ?? "";
+
+    await actions.openMenuSection(data.menuSection.product, page);
+    await expect(page).toHaveURL(/.*\/dashboard\/product/);
+    await page.locator("input[class='search']").fill(finalProductName);
+    const rowLocator = page
+      .locator("div[role='row']")
+      .filter({ hasText: finalProductName });
+    await expect(rowLocator).toBeVisible();
+    await expect(rowLocator).toContainText(finalProductName);
+    await expect(rowLocator).toContainText(expectedPrice);
+
+    console.log(
+      `Producto registrado: ${finalProductName} con precio de venta: ${expectedPrice}`
+    );
+  }
 });
