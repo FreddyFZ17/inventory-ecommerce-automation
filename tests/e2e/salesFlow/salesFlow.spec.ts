@@ -52,9 +52,27 @@ test("Sales Flow Automation", async ({ page, request }) => {
       dinamicData.SIATCode
     );
 
+  // Define productos y objetos
+  const product1 = registeredProductNames[0];
+  const product2 = registeredProductNames[1];
+  const product3 = registeredProductNames[2];
+
+  const product1Obj = registeredProducts.find((p) => p.name === product1);
+  const product2Obj = registeredProducts.find((p) => p.name === product2);
+  const product3Obj = registeredProducts.find((p) => p.name === product3);
+
   // --- CLIENTS FLOW ---
   const randomClients = await apiActions.getRandomClients(3);
   await salesFlow.ensureClients(page, request, authToken, randomClients);
+
+  const registeredClients = randomClients.map((client) => ({
+    id: client.documentNumber.toString(),
+    name: `${client.name}`.trim(),
+  }));
+  const client1Id = registeredClients[0].id;
+  const client1Name = registeredClients[0].name;
+  const client2Id = registeredClients[1].id;
+  const client2Name = registeredClients[1].name;
 
   // --- POINT OF SALE FLOW ---
   await salesFlow.ensurePointOfSale(
@@ -67,23 +85,23 @@ test("Sales Flow Automation", async ({ page, request }) => {
 
   // --- SALES FLOW ---
   // Primera venta: PROFORMA
-  const registeredClients = randomClients.map((client) => ({
-    id: client.documentNumber.toString(),
-    name: `${client.name}`.trim(),
-  }));
-  const client1Id = registeredClients[0].id;
-  const client1Name = registeredClients[0].name;
+  const product1Api = await apiActions.getProductByName(
+    request,
+    authToken,
+    product1,
+    branchId
+  );
+  const product2Api = await apiActions.getProductByName(
+    request,
+    authToken,
+    product2,
+    branchId
+  );
 
-  const client2Id = registeredClients[1].id;
-  const client2Name = registeredClients[1].name;
-
-  const product1 = registeredProductNames[0];
-  const product2 = registeredProductNames[1];
-  const product3 = registeredProductNames[2];
-
-  const product1Obj = registeredProducts.find((p) => p.name === product1);
-  const product2Obj = registeredProducts.find((p) => p.name === product2);
-  const product3Obj = registeredProducts.find((p) => p.name === product3);
+  const product1Price =
+    product1Api?.unitPriceSale ?? product1Obj?.unitPrice ?? 1;
+  const product2Price =
+    product2Api?.unitPriceSale ?? product2Obj?.unitPrice ?? 1;
 
   await actions.registerSale(
     page,
@@ -96,13 +114,13 @@ test("Sales Flow Automation", async ({ page, request }) => {
       {
         name: product1,
         quantity: utils.generateRandomNumberInRange(1, 20),
-        price: product1Obj?.unitPrice ?? 1,
+        price: product1Price,
         discount: utils.generateRandomNumberInRange(0, 15),
       },
       {
         name: product2,
         quantity: utils.generateRandomNumberInRange(1, 20),
-        price: product2Obj?.unitPrice ?? 1,
+        price: product2Price,
         discount: utils.generateRandomNumberInRange(0, 15),
       },
     ],
@@ -113,6 +131,24 @@ test("Sales Flow Automation", async ({ page, request }) => {
   await page.waitForLoadState("networkidle");
 
   // Venta 2: NOTA DE VENTA con cliente 2
+  const product2Api2 = await apiActions.getProductByName(
+    request,
+    authToken,
+    product2,
+    branchId
+  );
+  const product3Api = await apiActions.getProductByName(
+    request,
+    authToken,
+    product3,
+    branchId
+  );
+
+  const product2Price2 =
+    product2Api2?.unitPriceSale ?? product2Obj?.unitPrice ?? 1;
+  const product3Price =
+    product3Api?.unitPriceSale ?? product3Obj?.unitPrice ?? 1;
+
   await actions.registerSale(
     page,
     "NOTA DE VENTA",
@@ -124,13 +160,13 @@ test("Sales Flow Automation", async ({ page, request }) => {
       {
         name: product2,
         quantity: utils.generateRandomNumberInRange(1, 20),
-        price: product2Obj?.unitPrice ?? 1,
+        price: product2Price2,
         discount: utils.generateRandomNumberInRange(0, 15),
       },
       {
         name: product3,
         quantity: utils.generateRandomNumberInRange(1, 20),
-        price: product3Obj?.unitPrice ?? 1,
+        price: product3Price,
         discount: utils.generateRandomNumberInRange(0, 15),
       },
     ],
@@ -141,6 +177,24 @@ test("Sales Flow Automation", async ({ page, request }) => {
   await page.waitForLoadState("networkidle");
 
   // Venta 3: FACTURA si hay facturación, sino NOTA DE VENTA sin cliente
+  const product1Api3 = await apiActions.getProductByName(
+    request,
+    authToken,
+    product1,
+    branchId
+  );
+  const product3Api3 = await apiActions.getProductByName(
+    request,
+    authToken,
+    product3,
+    branchId
+  );
+
+  const product1Price3 =
+    product1Api3?.unitPriceSale ?? product1Obj?.unitPrice ?? 1;
+  const product3Price3 =
+    product3Api3?.unitPriceSale ?? product3Obj?.unitPrice ?? 1;
+
   await actions.registerSale(
     page,
     hasBilling ? "FACTURA" : "NOTA DE VENTA",
@@ -152,13 +206,13 @@ test("Sales Flow Automation", async ({ page, request }) => {
       {
         name: product1,
         quantity: utils.generateRandomNumberInRange(1, 20),
-        price: product1Obj?.unitPrice ?? 1,
+        price: product1Price3,
         discount: utils.generateRandomNumberInRange(0, 15),
       },
       {
         name: product3,
         quantity: utils.generateRandomNumberInRange(1, 20),
-        price: product3Obj?.unitPrice ?? 1,
+        price: product3Price3,
         discount: utils.generateRandomNumberInRange(0, 15),
       },
     ],
