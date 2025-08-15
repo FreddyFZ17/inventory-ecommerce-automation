@@ -278,6 +278,27 @@ export async function getRandomProducts(count = 5) {
   return shuffled.slice(0, count);
 }
 
+export async function getProductNamesAndIds(
+  request: APIRequestContext,
+  token: string,
+  branchId: string
+): Promise<Array<{ id: string; name: string; unitPriceSale: number }>> {
+  const response = await request.get(
+    `http://localhost:8001/api/v1/product?pageNumber=1&pageSize=100&sortOrder=DESC&branchId=${branchId}&search=`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  if (!response.ok()) return [];
+  const data = await response.json();
+  const products = data.items || data.content || [];
+  return products.map((p: any) => ({
+    id: p.id,
+    name: p.nameProduct,
+    unitPriceSale: Number(p.unitPriceSale),
+  }));
+}
+
 // Obtiene el branchId actual del usuario autenticado
 export async function getCurrentBranchId(
   request: APIRequestContext,
@@ -398,6 +419,54 @@ export async function getAllBranches(
   return Array.isArray(data) ? data : data.items || data.content || [];
 }
 
+export async function getBranchNamesAndIds(
+  request: APIRequestContext,
+  token: string
+): Promise<Array<{ id: string; name: string }>> {
+  const response = await request.get(
+    "http://localhost:8001/api/v1/branch/list",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    }
+  );
+  if (!response.ok()) return [];
+  const data = await response.json();
+  const branches = Array.isArray(data)
+    ? data
+    : data.items || data.content || [];
+  return branches.map((b: any) => ({
+    id: b.id,
+    name: b.name,
+  }));
+}
+export async function getStoreHousesNameAndID(
+  request: APIRequestContext,
+  token: string,
+  branchId: string
+): Promise<Array<{ id: string; name: string }>> {
+  const response = await request.get(
+    `http://localhost:8001/api/v1/storeHouse/list/${branchId}`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    }
+  );
+  if (!response.ok()) return [];
+  const data = await response.json();
+  const warehouses = Array.isArray(data)
+    ? data
+    : data.items || data.content || [];
+  return warehouses.map((w: any) => ({
+    id: w.id,
+    name: w.name,
+  }));
+}
+
 export async function searchProductsByName(
   request: APIRequestContext,
   token: string,
@@ -445,4 +514,118 @@ export async function verifyRespimaxAvailability(
   } catch (error) {
     return false;
   }
+}
+
+export async function getSupplierNamesAndIds(
+  request: APIRequestContext,
+  token: string
+): Promise<Array<{ id: string; name: string }>> {
+  const response = await request.get("http://localhost:8001/api/v1/supplier", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok()) return [];
+  const data = await response.json();
+  const suppliers = data.items || data.content || data || [];
+  return suppliers.map((s: any) => ({
+    id: s.id,
+    name: s.name,
+  }));
+}
+
+export async function verifySuppliersAvailability(
+  request: APIRequestContext,
+  token: string
+): Promise<{ name: string; nit: string }[]> {
+  try {
+    const response = await request.get(
+      "http://localhost:8001/api/v1/supplier",
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
+    if (!response.ok()) {
+      return [];
+    }
+    const suppliers = await response.json();
+    return suppliers.items || suppliers.content || suppliers || [];
+  } catch (error) {
+    return [];
+  }
+}
+
+export async function verifyWarehousesAvailability(
+  request: APIRequestContext,
+  token: string,
+  branchId: string
+): Promise<{ name: string; location: string }[]> {
+  const response = await request.get(
+    `http://localhost:8001/api/v1/storeHouse/list/${branchId}`,
+    {
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${token}`,
+      },
+    }
+  );
+  if (!response.ok()) return [];
+  const warehouses = await response.json();
+  // Ajusta según la estructura real de la respuesta
+  return warehouses.items || warehouses.content || warehouses || [];
+}
+
+export async function registerPurchase(
+  request: APIRequestContext,
+  token: string,
+  purchase: {
+    supplierId: string;
+    purchaseDate: string;
+    paymentType: string;
+    withInvoice: boolean;
+    detail: Array<{
+      productId: string;
+      storeHouseId: string;
+      quantity: string;
+      unitPriceBuy: string;
+      unitPriceSale: string;
+      discount: string;
+    }>;
+    branchId: string;
+  }
+): Promise<any> {
+  const response = await request.post("http://localhost:8001/api/v1/purchase", {
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+      authorization: `Bearer ${token}`,
+    },
+    data: purchase,
+  });
+  return await response.json();
+}
+
+export async function getProductByName(
+  request: APIRequestContext,
+  authToken: string,
+  productName: string,
+  branchId: string
+) {
+  const response = await request.get(
+    `http://localhost:8001/api/v1/product?pageNumber=1&pageSize=50&sortOrder=DESC&branchId=${branchId}&search=${encodeURIComponent(
+      productName
+    )}`,
+    {
+      headers: { Authorization: `Bearer ${authToken}` },
+    }
+  );
+  if (!response.ok()) return null;
+  const data = await response.json();
+  const products = data.items || data.content || [];
+  // Busca el producto por nombre exacto
+  return (
+    products.find(
+      (p: any) =>
+        (p.nameProduct || p.name).toLowerCase().trim() ===
+        productName.toLowerCase().trim()
+    ) || null
+  );
 }
