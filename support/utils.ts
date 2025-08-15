@@ -1,3 +1,34 @@
+import { Locator } from "@playwright/test";
+
+// Hace click seguro esperando que el elemento esté visible y habilitado
+export async function safeClick(locator: Locator, timeout = 10000) {
+  await locator.waitFor({ state: "visible", timeout });
+  await locator.waitFor({ state: "attached", timeout });
+  await locator.click();
+}
+
+// Rellena seguro esperando que el input esté visible y habilitado
+export async function safeFill(
+  locator: Locator,
+  value: string,
+  timeout = 10000
+) {
+  await locator.waitFor({ state: "visible", timeout });
+  await locator.waitFor({ state: "attached", timeout });
+  await locator.fill(value);
+}
+
+// Escribe seguro esperando que el input esté visible y habilitado
+export async function safeType(
+  locator: Locator,
+  value: string,
+  timeout = 10000
+) {
+  await locator.waitFor({ state: "visible", timeout });
+  await locator.waitFor({ state: "attached", timeout });
+  await locator.type(value);
+}
+
 //
 export function generateRandomNumber(length: number): string {
   if (length <= 0) {
@@ -87,5 +118,3 @@ export function getRandomEntryWithAliases<T extends object>(
   }
   return aliasedResult;
 }
-
-//
